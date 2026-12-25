@@ -1,6 +1,8 @@
 import Foundation
 import LoomApp
 import PlatformMac
+import PlatformRasterMac
+import PlatformServices
 import TgVoipWebrtc
 import MetalEngine
 import Metal
@@ -194,10 +196,24 @@ extension CallVideoPictureMaker where Frame == CallPicture, Source == CallVideoP
     static func platform() -> CallPictureMaker {
         let pool = CallVideoPixelPool()
         var converters: [CallVideoPictureSize: MacVideoPictures] = [:]
+        var small: (size: CallVideoPictureSize, converter: MacVideoPictures)?
         return CallPictureMaker(source: { pool.pixels(of: $0) }, frame: { $0.frame }, picture: { pixels, size in
             guard let buffer = pixels.buffer else { return pixels.software.flatMap { CallVideoFrame(pixelLayout: pixels.frame.pixelLayout)?.render($0) }?.cgImage }
             if converters[size] == nil { converters[size] = MacVideoPictures(width: size.width, height: size.height) }
             return converters[size]?.picture(of: buffer)
-        }, keep: { sizes in converters = converters.filter { sizes.contains($0.key) } })
+        }, keep: { sizes in converters = converters.filter { sizes.contains($0.key) } }, backdrop: { pixels in
+            var blurred: [UInt8]?
+            let size = CallVideoPictureSizes.fitted(pixels.frame.resolution, covering: CGSize(width: CallVideoBackdrop.side, height: CallVideoBackdrop.side))
+            if let buffer = pixels.buffer {
+                if small?.size != size { small = MacVideoPictures(width: size.width, height: size.height).map { (size, $0) } }
+                if let image = small?.converter.picture(of: buffer), let data = image.bytes(in: CGColorSpaceCreateDeviceRGB(), .rgba, limit: .max),
+                   let bitmap = CallVideoBitmap(width: size.width, height: size.height, order: .rgba, packed: [UInt8](data)) {
+                    blurred = CallVideoBackdrop.pixels(of: bitmap)
+                }
+            } else if let software = pixels.software {
+                blurred = CallVideoSource(frame: pixels.frame, pixels: software).upright(size, order: .rgba).map(CallVideoBackdrop.pixels(of:))
+            }
+            return blurred.flatMap { PlatformImage(width: CallVideoBackdrop.side, height: CallVideoBackdrop.side, pixels: PlatformPixels(premultipliedRGBA: Data($0)))?.cgImage }
+        })
     }
 }

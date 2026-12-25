@@ -52,6 +52,7 @@ let package = Package(
                            .product(name: "SharedCore", package: "SharedCore"),
                            .product(name: "CallParts", package: "CallsMediaIsolation"),
                            .product(name: "MetalEngine", package: "MetalEngine", condition: onMac),
+                           .product(name: "PlatformRasterMac", package: "PlatformMac", condition: onMac),
                            .product(name: "TgVoipWebrtc", package: "TgVoipWebrtc", condition: onMac),
                            .product(name: "YuvConversion", package: "YuvConversion", condition: onMac)],
             path: "Sources/",
